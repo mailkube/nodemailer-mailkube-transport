@@ -9,6 +9,7 @@ import type { Address, MailMessageData } from "nodemailer";
 
 import { formatAddress, formatAddresses } from "./addresses.js";
 import { toAttachment, type NormalizedAttachment } from "./attachments.js";
+import { toHeaders } from "./headers.js";
 
 /**
  * A body as `normalize()` leaves it: text, or absent.
@@ -33,9 +34,13 @@ function body(value: unknown, field: string): string | undefined {
  * A `from`, `to` or `subject` left empty is sent absent rather than refused here: the API is the
  * authority on what a send requires, and its `missing_required_field` names the field.
  * @param data - `mail.data` after `mail.normalize()`.
+ * @param mailerHeaders - The headers Nodemailer set on the compiled message (`readMailerHeaders`).
  * @returns The send parameters.
  */
-export function toSendParams(data: MailMessageData): SendEmailParams {
+export function toSendParams(
+  data: MailMessageData,
+  mailerHeaders: Record<string, string> = {},
+): SendEmailParams {
   const from = data.from as Address | null | undefined;
   const attachments = (data.attachments ?? []) as NormalizedAttachment[];
   const params: Partial<SendEmailParams> = {
@@ -47,6 +52,7 @@ export function toSendParams(data: MailMessageData): SendEmailParams {
     subject: data.subject || undefined,
     text: body(data.text, "text"),
     html: body(data.html, "html"),
+    headers: toHeaders(data.normalizedHeaders, mailerHeaders),
     attachments: attachments.length > 0 ? attachments.map(toAttachment) : undefined,
   };
   return params as SendEmailParams;
