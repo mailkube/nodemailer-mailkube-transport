@@ -1,0 +1,8 @@
+// Markdown lint for README.md, CONTRIBUTING.md, SECURITY.md and docs/ (the `docs` CI job).
+{
+    "config": {
+        "default": true,
+        // Prose wraps at 100, as the rest of the repository; a table row or a code line may not.
+        "MD013": { "line_length": 100, "tables": false, "code_blocks": false },
+    },
+}
