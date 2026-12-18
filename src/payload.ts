@@ -8,6 +8,7 @@ import type { SendEmailParams } from "@mailkube/mailkube-node";
 import type { Address, MailMessageData } from "nodemailer";
 
 import { formatAddress, formatAddresses } from "./addresses.js";
+import { toAttachment, type NormalizedAttachment } from "./attachments.js";
 
 /**
  * A body as `normalize()` leaves it: text, or absent.
@@ -36,6 +37,7 @@ function body(value: unknown, field: string): string | undefined {
  */
 export function toSendParams(data: MailMessageData): SendEmailParams {
   const from = data.from as Address | null | undefined;
+  const attachments = (data.attachments ?? []) as NormalizedAttachment[];
   const params: Partial<SendEmailParams> = {
     from: from ? formatAddress(from) : undefined,
     to: formatAddresses(data.to as Address[] | null | undefined),
@@ -45,6 +47,7 @@ export function toSendParams(data: MailMessageData): SendEmailParams {
     subject: data.subject || undefined,
     text: body(data.text, "text"),
     html: body(data.html, "html"),
+    attachments: attachments.length > 0 ? attachments.map(toAttachment) : undefined,
   };
   return params as SendEmailParams;
 }
