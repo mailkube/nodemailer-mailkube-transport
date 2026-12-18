@@ -87,6 +87,21 @@ describe("sendMail through the Mailkube transport", () => {
     });
   });
 
+  it("sends the README's mailkube example: tags in the body, the key as a header", async () => {
+    const { stub, transporter } = setup();
+
+    await transporter.sendMail({
+      ...MESSAGE,
+      mailkube: {
+        tags: [{ name: "kind", value: "shipping" }],
+        idempotencyKey: "order-1234-shipped",
+      },
+    } as WithMailkube<SendMailOptions>);
+
+    expect(stub.calls[0]?.body).toMatchObject({ tags: [{ name: "kind", value: "shipping" }] });
+    expect(stub.calls[0]?.headers["Idempotency-Key"]).toBe("order-1234-shipped");
+  });
+
   it("reports no messageId when the API returns none, never Nodemailer's own", async () => {
     const { transporter } = setup({ body: { id: "em_1" } });
 

@@ -35,7 +35,9 @@ A Nodemailer transport is an object with `name`, `version` and `send(mail, done)
   `disableFileAccess` and `disableUrlAccess`), parses every address field and builds
   `normalizedHeaders`. Never a second parser here.
 - **Refusals read the raw `mail.data`**, before `normalize()` runs, so a refused send reads no file
-  and fetches no URL. An address group is the exception: only `normalize()` parses addresses.
+  and fetches no URL. Two exceptions come after it: an address group, since only `normalize()`
+  parses addresses, and an attachment with empty content, which `normalize()` hands back as the
+  attachment object itself.
 - **The mailer headers are read from the compiled message** (`mail.message.getHeader()`):
   `X-Priority`, `X-MSMail-Priority`, `Importance`, `X-Mailer`, `OTP-Token`. Nodemailer sets them on
   the MIME tree, not on `mail.data`.
