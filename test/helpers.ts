@@ -114,14 +114,23 @@ export function pendingFetch(): Stub {
 }
 
 /**
+ * Send parameters through the real SDK over a stub fetch, and return the request it made.
+ * @param params - The send parameters.
+ * @returns The request the SDK sent.
+ */
+export async function wireRequest(params: SendEmailParams): Promise<Captured> {
+  const stub = stubFetch();
+  await new Mailkube({ apiKey: API_KEY, fetch: stub.fetch }).emails.send(params);
+  return stub.calls[0]!;
+}
+
+/**
  * Send parameters through the real SDK over a stub fetch, and return the JSON body it sent.
  * @param params - The send parameters.
  * @returns The request body the SDK put on the wire.
  */
 export async function wireBody(params: SendEmailParams): Promise<Record<string, unknown>> {
-  const stub = stubFetch();
-  await new Mailkube({ apiKey: API_KEY, fetch: stub.fetch }).emails.send(params);
-  return stub.calls[0]?.body ?? {};
+  return (await wireRequest(params)).body ?? {};
 }
 
 /** What Nodemailer hands a transport: the normalized data and the compiled message. */

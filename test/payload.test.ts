@@ -1,7 +1,8 @@
+import type { SendMailOptions } from "nodemailer";
 import { describe, expect, it } from "vitest";
 
-import { toSendParams } from "../src/payload.js";
-import { normalized, wireBody } from "./helpers.js";
+import { toSendParams, type WithMailkube } from "../src/payload.js";
+import { normalized, wireBody, wireRequest } from "./helpers.js";
 
 /**
  * Map a message the way the transport does, and return what the SDK puts on the wire.
@@ -72,5 +73,72 @@ describe("toSendParams: addresses, subject and bodies", () => {
     });
 
     expect(() => toSendParams(data)).toThrow(/html/);
+  });
+});
+
+describe("toSendParams: Mailkube send options", () => {
+  const base = { from: "hello@example.test", to: "a@example.test", subject: "Hi" };
+
+  it("passes every mailkube key to the SDK, under the API's wire names", async () => {
+    const message: WithMailkube<SendMailOptions> = {
+      ...base,
+      text: "x",
+      mailkube: {
+        tags: [{ name: "kind", value: "shipping" }],
+        topic: "orders",
+        scheduledAt: new Date("2027-01-02T03:04:05.000Z"),
+        batchId: "batch-7",
+        idempotencyKey: "order-1234-shipped",
+      },
+    };
+    const { data } = await normalized(message);
+    const request = await wireRequest(toSendParams(data));
+
+    expect(request.body).toEqual({
+      ...base,
+      to: ["a@example.test"],
+      text: "x",
+      tags: [{ name: "kind", value: "shipping" }],
+      topic: "orders",
+      scheduled_at: "2027-01-02T03:04:05.000Z",
+      batch_id: "batch-7",
+    });
+    expect(request.headers["Idempotency-Key"]).toBe("order-1234-shipped");
+  });
+
+  it("sends a template with its version and variables", async () => {
+    const message: WithMailkube<SendMailOptions> = {
+      ...base,
+      mailkube: {
+        templateId: "6f1c2d3e-0000-4000-8000-000000000001",
+        templateVersion: "latest",
+        variables: { name: "Ann" },
+      },
+    };
+    const { data } = await normalized(message);
+
+    expect(await wireBody(toSendParams(data))).toEqual({
+      ...base,
+      to: ["a@example.test"],
+      template_id: "6f1c2d3e-0000-4000-8000-000000000001",
+      template_version: "latest",
+      variables: { name: "Ann" },
+    });
+  });
+
+  it("sends no Idempotency-Key when none is set", async () => {
+    const { data } = await normalized({ ...base, text: "x" });
+
+    expect((await wireRequest(toSendParams(data))).headers).not.toHaveProperty("Idempotency-Key");
+  });
+
+  it("passes only the Mailkube send options, never a message field under that key", async () => {
+    const message = { ...base, text: "x", mailkube: { from: "other@example.test", topic: "t" } };
+    const { data } = await normalized(message);
+
+    expect(await wireBody(toSendParams(data))).toMatchObject({
+      from: "hello@example.test",
+      topic: "t",
+    });
   });
 });

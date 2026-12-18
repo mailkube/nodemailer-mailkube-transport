@@ -11,6 +11,45 @@ import { formatAddress, formatAddresses } from "./addresses.js";
 import { toAttachment, type NormalizedAttachment } from "./attachments.js";
 import { toHeaders } from "./headers.js";
 
+/** The SDK send options a message may carry under its `mailkube` key. */
+const MAILKUBE_KEYS = [
+  "tags",
+  "topic",
+  "templateId",
+  "templateVersion",
+  "variables",
+  "scheduledAt",
+  "batchId",
+  "idempotencyKey",
+] as const;
+
+/**
+ * The Mailkube send options of one message, read from its `mailkube` key: the SDK's own fields,
+ * with the SDK's documentation. Nodemailer's `defaults` apply to the key as to any other, shallowly,
+ * so an `idempotencyKey` set there would be shared by every message.
+ */
+export type MailkubeMessageOptions = Pick<SendEmailParams, (typeof MAILKUBE_KEYS)[number]>;
+
+/**
+ * A Nodemailer message or defaults type that carries the `mailkube` key:
+ * `WithMailkube<SendMailOptions>`, `WithMailkube<MailDefaults>`. Nodemailer's types have no index
+ * signature, so an inline literal with the key is an excess-property error; type the object you
+ * hold with this instead.
+ */
+export type WithMailkube<T> = T & { mailkube?: MailkubeMessageOptions };
+
+/**
+ * The Mailkube send options of a message, and nothing else under that key.
+ * @param data - The message data.
+ * @returns The options that are set.
+ */
+function mailkubeOptions(data: MailMessageData): MailkubeMessageOptions {
+  const given = (data as WithMailkube<MailMessageData>).mailkube ?? {};
+  return Object.fromEntries(
+    MAILKUBE_KEYS.filter((key) => given[key] !== undefined).map((key) => [key, given[key]]),
+  );
+}
+
 /**
  * A body as `normalize()` leaves it: text, or absent.
  * @param value - The normalized `text` or `html`.
@@ -32,7 +71,8 @@ function body(value: unknown, field: string): string | undefined {
  * Map a normalized message to the SDK's send parameters.
  *
  * A `from`, `to` or `subject` left empty is sent absent rather than refused here: the API is the
- * authority on what a send requires, and its `missing_required_field` names the field.
+ * authority on what a send requires, and its `missing_required_field` names the field. The same
+ * holds for a `templateId` sent with `html` or `text`.
  * @param data - `mail.data` after `mail.normalize()`.
  * @param mailerHeaders - The headers Nodemailer set on the compiled message (`readMailerHeaders`).
  * @returns The send parameters.
@@ -55,5 +95,5 @@ export function toSendParams(
     headers: toHeaders(data.normalizedHeaders, mailerHeaders),
     attachments: attachments.length > 0 ? attachments.map(toAttachment) : undefined,
   };
-  return params as SendEmailParams;
+  return { ...params, ...mailkubeOptions(data) } as SendEmailParams;
 }
