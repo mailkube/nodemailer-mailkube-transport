@@ -23,6 +23,9 @@ import { version } from "./version.js";
 /** The callback Nodemailer hands `send()`, typed here: nodemailer 10.5.0 exports no name for it. */
 type Done = (error: Error | null, info?: MailkubeSentMessageInfo) => void;
 
+/** The callback of `verify()`. */
+type VerifyDone = (error: Error | null, success?: true) => void;
+
 /**
  * Resolve the message's content and addresses.
  * @param mail - Nodemailer's message.
@@ -96,6 +99,47 @@ export class MailkubeTransport implements Transport<MailkubeSentMessageInfo> {
       .finally(() => {
         watch.dispose();
       });
+  }
+
+  /**
+   * Check the API key with one `GET api-keys/me`. It counts as a use of the key.
+   * @returns `true`, or a rejection with the translated error (`EAUTH` for a key the API refuses).
+   */
+  verify(): Promise<true>;
+  /**
+   * Check the API key with one `GET api-keys/me`. It counts as a use of the key.
+   * @param callback - Called with the translated error, or with `true`.
+   */
+  verify(callback: VerifyDone): void;
+  /**
+   * Check the API key, in Nodemailer's promise or callback form.
+   * @param callback - Called with the translated error, or with `true`.
+   * @returns The promise when no callback is given.
+   */
+  verify(callback?: VerifyDone): Promise<true> | undefined {
+    const verified = this.#client.credential.info().then(
+      () => true as const,
+      (error: unknown) => {
+        throw toNodemailerError(error);
+      },
+    );
+    if (!callback) {
+      return verified;
+    }
+    // Called outside the promise chain, as send() calls done.
+    verified.then(
+      (success) => {
+        queueMicrotask(() => {
+          callback(null, success);
+        });
+      },
+      (error: unknown) => {
+        queueMicrotask(() => {
+          callback(error as Error);
+        });
+      },
+    );
+    return undefined;
   }
 
   /** Nothing to release: each send is one HTTP request. */

@@ -277,6 +277,86 @@ describe("settling once", () => {
   });
 });
 
+describe("verify()", () => {
+  const KEY_INFO = {
+    body: {
+      object: "api_key",
+      key_id: "key_1",
+      name: "production",
+      domain: { name: "example.test" },
+      organization: { name: "Acme", alias: "acme" },
+    },
+  };
+
+  it("resolves true after one GET <baseUrl>/api-keys/me with the key", async () => {
+    const { stub, transporter } = setup(KEY_INFO);
+
+    await expect(transporter.verify()).resolves.toBe(true);
+    expect(stub.calls).toHaveLength(1);
+    expect(stub.calls[0]).toMatchObject({
+      url: `${BASE_URL}api-keys/me`,
+      method: "GET",
+      headers: { Authorization: `Bearer ${API_KEY}` },
+    });
+  });
+
+  it("calls back with true in the callback form", async () => {
+    const { transporter } = setup(KEY_INFO);
+
+    const result = await new Promise<unknown>((resolve, reject) => {
+      transporter.verify((error, success) => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve(success);
+        }
+      });
+    });
+
+    expect(result).toBe(true);
+  });
+
+  it("rejects with EAUTH for a key the API refuses", async () => {
+    const { transporter } = setup({
+      status: 403,
+      body: { name: "invalid_api_key", message: "API key is invalid" },
+    });
+
+    await expect(transporter.verify()).rejects.toMatchObject({
+      code: "EAUTH",
+      permanent: true,
+      statusCode: 403,
+      errorName: "invalid_api_key",
+    });
+  });
+
+  it("calls back with EAUTH in the callback form", async () => {
+    const { transporter } = setup({
+      status: 403,
+      body: { name: "invalid_api_key", message: "API key is invalid" },
+    });
+
+    const error = await new Promise<unknown>((resolve) => {
+      transporter.verify((failure) => {
+        resolve(failure);
+      });
+    });
+
+    expect(error).toMatchObject({ code: "EAUTH" });
+  });
+
+  it("rejects with ECONNECTION when the API cannot be reached", async () => {
+    const transporter = nodemailer.createTransport(
+      mailkubeTransport({
+        apiKey: API_KEY,
+        fetch: () => Promise.reject(new TypeError("fetch failed")),
+      }),
+    );
+
+    await expect(transporter.verify()).rejects.toMatchObject({ code: "ECONNECTION" });
+  });
+});
+
 describe("the transport object", () => {
   it("is named Mailkube and carries the package version", () => {
     const transport = mailkubeTransport({ apiKey: API_KEY });
