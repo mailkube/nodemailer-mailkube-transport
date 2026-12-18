@@ -53,6 +53,9 @@ export default tseslint.config(
       "sonarjs/no-duplicate-string": "off",
       // Test fixtures need realistic-looking fake secrets.
       "sonarjs/hardcoded-secret-signatures": "off",
+      // The rule reads every nodemailer.createTransport() call as an SMTP transport missing
+      // `secure`; the tests only ever pass this package's transport or a capturing one.
+      "sonarjs/no-clear-text-protocols": "off",
     },
   },
 );
