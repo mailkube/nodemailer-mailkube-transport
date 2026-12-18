@@ -17,9 +17,6 @@ permissions:
   contents: read
 
 jobs:
-  # No dependency-floor job yet, on purpose: package.json declares no runtime or peer dependency,
-  # so there is no lower bound to resolve down to. It joins with the first one. See
-  # .rules/CI_GATES.md section 2.
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -48,6 +45,28 @@ jobs:
 
       - name: Tests + coverage (vitest, 90% on four metrics)
         run: npm test
+
+  floor:
+    # The lowest versions package.json accepts, on the lowest Node it accepts: the SDK's ^1.3.1 and
+    # the peer nodemailer ^10.5.0, on engines.node's 22.12. The lockfile above only ever tests the
+    # newest. The whole suite runs and the types tests compile against 10.5.0's own declarations;
+    # nothing is skipped. See .rules/CI_GATES.md section 2.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.12.0"
+          cache: npm
+      - run: npm install
+      - name: Resolve the floor
+        run: npm install --no-save @mailkube/mailkube-node@1.3.1 nodemailer@10.5.0
+      - name: The floor is what is installed
+        run: npm ls @mailkube/mailkube-node nodemailer
+      - name: Type check against the floor
+        run: npm run typecheck
+      - name: Tests against the floor
+        run: npx vitest run
 
   pack:
     # Build the tarball once; every job below installs THIS artifact, so they test what an
@@ -248,4 +267,17 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           docker run --rm -e GITHUB_TOKEN -v "$PWD:/input:ro" -w /input lycheeverse/lychee:0.24.2 \
-            --no-progress --config .lychee.toml README.md CONTRIBUTING.md SECURITY.md
+            --no-progress --config .lychee.toml README.md CONTRIBUTING.md SECURITY.md docs
+      - name: Mermaid diagrams render
+        # Every block must render, and the counts must hold (four sequence diagrams, three
+        # flowcharts in docs/), so a renamed fence the loop would skip fails instead of passing.
+        run: |
+          seq="$(cat docs/*.md | grep -c '^sequenceDiagram' || true)"
+          flow="$(cat docs/*.md | grep -c '^flowchart' || true)"
+          [ "$seq" -ge 4 ] || { echo "expected at least 4 sequence diagrams in docs/, found $seq"; exit 1; }
+          [ "$flow" -ge 3 ] || { echo "expected at least 3 flowcharts in docs/, found $flow"; exit 1; }
+          for f in $(grep -l '^```mermaid' README.md docs/*.md); do
+            echo "== mermaid $f"
+            docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/data" minlag/mermaid-cli:12.0.1 \
+              -i "/data/$f" -o "/tmp/$(basename "$f")" > /dev/null
+          done

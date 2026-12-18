@@ -7,7 +7,8 @@
 
 import { runChecks } from "./checks.mjs";
 
+import nodemailer from "nodemailer";
 import * as pkg from "nodemailer-mailkube-transport";
 import manifest from "nodemailer-mailkube-transport/package.json" with { type: "json" };
 
-console.log(await runChecks(pkg, manifest.version));
+console.log(await runChecks(pkg, nodemailer, manifest.version));

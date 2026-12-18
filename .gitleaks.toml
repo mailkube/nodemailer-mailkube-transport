@@ -1,0 +1,9 @@
+# gitleaks reads this from the repository root, in CI and in the local gates alike.
+# The default rules stay in force; the one exception below is a documented example value.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The idempotency key the README, docs and tests use as an example; not a credential"
+regexTarget = "secret"
+regexes = ['''^order-1234-shipped$''']

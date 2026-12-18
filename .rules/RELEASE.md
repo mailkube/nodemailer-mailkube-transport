@@ -66,6 +66,37 @@ semantic-release and must stay in `devDependencies`. Do **not** let it reach 10.
 writer 9, so `generateNotes` fails with `Missing helper` *after* the version has been decided.
 `.github/dependabot.yml` ignores that major for this reason.
 
+## Bootstrap, once
+
+npm attaches a trusted publisher only to a package that exists, and a new trusted publisher
+configuration expires unless its first successful publish happens within 2 days
+(<https://docs.npmjs.com/trusted-publishers>). So the first release takes these steps, in one sitting
+with the merge, once the PR is green and reviewed. They run from the mailkube npm organization's
+login, in a throwaway `node:26.2.0-bookworm` container; no command prints the token.
+
+0. **Login check**: `npm whoami` names the login, and `npm org ls mailkube` shows it a member with
+   publish rights. If it is missing, expired or short of rights, stop: no later step starts.
+1. **Bootstrap publish**: in a scratch checkout of the skeleton commit on `main`,
+   `npm install && npm version --no-git-tag-version 0.0.1 && npm publish --access public`. The bump
+   is never committed. Then
+   `npm deprecate nodemailer-mailkube-transport@0.0.1 "Placeholder; install 1.0.0 or later"`.
+2. **Tag**: push an annotated `v0.0.1` on the skeleton commit, so semantic-release starts from it.
+3. **Trusted publisher**, on npmjs.com, package `nodemailer-mailkube-transport`, Settings, Trusted
+   Publishing: provider GitHub Actions, organization `mailkube`, repository
+   `nodemailer-mailkube-transport`, workflow `release.yml`, environment `release`, and **Allowed
+   actions: tick `npm publish`**. Configurations created after 3 September 2026 allow only
+   `npm stage publish` by default, and `@semantic-release/npm` runs `npm publish`: without the tick
+   the job fails after the tag and the GitHub Release exist.
+4. **Merge**, right after step 3: squash-merge the PR titled
+   `feat!: add the Mailkube transport for Nodemailer` with the body line
+   `BREAKING CHANGE: first stable release; 0.0.1 was a placeholder`. `release.yml` moves 0.0.1 to
+   `1.0.0` and publishes it through OIDC with provenance, which validates the trusted publisher.
+5. **Recovery**: if the merge slips past 2 days, or the release fails before publishing, delete the
+   trusted publisher and recreate it with step 3's values, then re-run the release
+   (`gh run rerun`) the same day.
+
+The `release` environment allows deployments from `main` only and requires a maintainer's approval.
+
 ## Do not put `provenance` in `publishConfig`
 
 `release.yml` sets `NPM_CONFIG_PROVENANCE: "true"` for the release job, which is the right scope.
