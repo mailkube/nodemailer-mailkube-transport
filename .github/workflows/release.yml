@@ -1,0 +1,66 @@
+name: Release
+
+# Conventional-Commits-driven release: one tag and one GitHub Release, then the npm publish.
+# Nothing is committed back to `main` (.rules/RELEASE.md). The publish uses npm OIDC trusted
+# publishing with provenance and no stored token; .rules/RELEASE.md has the one-time bootstrap.
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci-gate:
+    # The release proceeds only when the full gated CI is green.
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci-gate
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write # push the tag, create the GitHub Release
+      issues: write
+      pull-requests: write
+      id-token: write # npm OIDC trusted publishing and provenance; no token stored
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pinned here rather than read from `.nvmrc`, unlike every job in ci.yml: trusted publishing
+      # imposes its own floor (below), which must not depend on the dev toolchain file, and this
+      # workflow runs only on push to `main`, so its first run after any change is the real publish.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26.2.0"
+          registry-url: "https://registry.npmjs.org"
+
+      # Trusted publishing needs npm 11.5.1 or later and Node 22.14.0 or later. Node 26.2.0 bundles
+      # npm 11.13.0, so this is a guard: it keeps the publish working if the pin above is lowered to
+      # a Node whose npm is older, where it would fail with ENONPMTOKEN despite a correct OIDC setup.
+      - name: Install an npm new enough for trusted publishing
+        run: npm install -g npm@^11.5.1
+
+      - name: Install dependencies
+        run: npm install
+
+      # Pre-flight only. The bundle that ships is built by `prepack`, which npm runs after
+      # @semantic-release/npm has written the resolved version into package.json; that ordering
+      # is what makes the published bundle report its real version rather than 0.0.0.
+      - name: Build (pre-flight; prepack rebuilds at publish time)
+        run: npm run build
+
+      # `@semantic-release/npm` writes the version into package.json in this runner and packs it;
+      # `@semantic-release/git` is absent, so nothing is committed back. The major is pinned: an
+      # unpinned npx resolves the newest release at run time, and a new major can change the config
+      # schema or the Node floor with no change here. No manifest lists it, so Dependabot cannot see
+      # it and a bump is manual.
+      - name: Release (semantic-release to tag, GitHub Release, npm publish through OIDC)
+        run: npx --yes -p semantic-release@25 semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
