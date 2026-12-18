@@ -7,6 +7,7 @@
 import type { Mailkube } from "@mailkube/mailkube-node";
 import type { MailMessage, MailMessageData, Transport } from "nodemailer";
 
+import { watchAbort } from "./cancellation.js";
 import { createClient, type MailkubeTransportOptions } from "./config.js";
 import { toNodemailerError } from "./errors.js";
 import { readMailerHeaders } from "./headers.js";
@@ -45,6 +46,8 @@ export class MailkubeTransport implements Transport<MailkubeSentMessageInfo> {
   readonly name = "Mailkube";
   /** This package's version. */
   readonly version = version;
+  /** Cancellation is handled here: Nodemailer stops watching the signal when it calls `send()`. */
+  readonly supportsAbortSignal = true;
   readonly #client: Mailkube;
 
   /**
@@ -61,6 +64,8 @@ export class MailkubeTransport implements Transport<MailkubeSentMessageInfo> {
    * @param done - Called with the error, or with the result.
    */
   send(mail: MailMessage<MailkubeSentMessageInfo>, done: Done): void {
+    // Nodemailer refuses a signal that is not an AbortSignal (ECONFIG) before calling send().
+    const { signal } = mail.data;
     let settled = false;
     const settle = (error: Error | null, info?: MailkubeSentMessageInfo): void => {
       if (settled) {
@@ -72,14 +77,25 @@ export class MailkubeTransport implements Transport<MailkubeSentMessageInfo> {
         done(error, info);
       });
     };
-    this.#deliver(mail).then(
-      (info) => {
-        settle(null, info);
-      },
-      (error: unknown) => {
-        settle(toNodemailerError(error));
-      },
-    );
+    // Registered before send() returns; an abort settles at once, and the late result is dropped.
+    const watch = watchAbort(signal, (error) => {
+      settle(error);
+    });
+    if (settled) {
+      return;
+    }
+    this.#deliver(mail, signal)
+      .then(
+        (info) => {
+          settle(null, info);
+        },
+        (error: unknown) => {
+          settle(toNodemailerError(error, signal));
+        },
+      )
+      .finally(() => {
+        watch.dispose();
+      });
   }
 
   /** Nothing to release: each send is one HTTP request. */
@@ -98,13 +114,18 @@ export class MailkubeTransport implements Transport<MailkubeSentMessageInfo> {
   /**
    * Refuse, normalize, map and send one message.
    * @param mail - Nodemailer's message.
+   * @param signal - The send's signal, merged by the SDK into its `fetch`.
    * @returns The result of the send.
    */
-  async #deliver(mail: MailMessage<MailkubeSentMessageInfo>): Promise<MailkubeSentMessageInfo> {
+  async #deliver(
+    mail: MailMessage<MailkubeSentMessageInfo>,
+    signal: AbortSignal | undefined,
+  ): Promise<MailkubeSentMessageInfo> {
     assertSendable(mail.data);
     const data = await normalize(mail);
+    signal?.throwIfAborted();
     const params = toSendParams(data, readMailerHeaders(mail.message));
-    const email = await this.#client.emails.send(params);
+    const email = await this.#client.emails.send({ ...params, signal });
     return toSentMessageInfo(email, data.envelope as MailkubeEnvelope);
   }
 }

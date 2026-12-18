@@ -16,6 +16,8 @@ import {
   ServerError,
 } from "@mailkube/mailkube-node";
 
+import { abortError } from "./cancellation.js";
+
 /** The fields a {@link MailkubeTransportError} carries besides its message. */
 export interface MailkubeTransportErrorFields {
   /** Nodemailer's error code, e.g. `EMESSAGE`. */
@@ -144,10 +146,18 @@ function hasCode(error: unknown): error is Error {
 
 /**
  * Translate any failure of a send into the error Nodemailer hands the caller.
+ *
+ * An aborted signal decides first, read from `signal.aborted` rather than the error's name: a
+ * caller aborting with `controller.abort(new Error("Job cancelled"))` makes `fetch` reject with
+ * that `Error` as it is.
  * @param error - What the send threw or rejected with.
+ * @param signal - The send's signal, if any.
  * @returns The error for `done`.
  */
-export function toNodemailerError(error: unknown): Error {
+export function toNodemailerError(error: unknown, signal?: AbortSignal): Error {
+  if (signal?.aborted) {
+    return abortError(signal);
+  }
   if (hasCode(error)) {
     return error;
   }
