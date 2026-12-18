@@ -6,11 +6,12 @@
 // through the `require` condition of the exports map and must yield the same public surface as
 // the ESM entry. The shared checks are ESM, so they arrive through a dynamic `import()`.
 
+const nodemailer = require("nodemailer");
 const pkg = require("nodemailer-mailkube-transport");
 const manifest = require("nodemailer-mailkube-transport/package.json");
 
 import("./checks.mjs")
-  .then(({ runChecks }) => runChecks(pkg, manifest.version))
+  .then(({ runChecks }) => runChecks(pkg, nodemailer, manifest.version))
   .then((summary) => {
     console.log(`require(): ${summary}`);
   })
