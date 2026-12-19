@@ -1,11 +1,8 @@
 # Link check for README.md, CONTRIBUTING.md, SECURITY.md and docs/ (the `docs` CI job).
 
-# npmjs.com answers bots with 403, and the package page is a 404 until the first publish.
-# The docs.mailkube.com framework page is written after the first release; the README does not
-# link it until it exists.
+# npmjs.com answers bots with 403.
 exclude = [
   '^https://(www\.)?npmjs\.com/',
-  '^https://docs\.mailkube\.com/sdks/nodemailer',
 ]
 
 # shields.io and GitHub rate-limit anonymous checks; a 429 is not a broken link.
