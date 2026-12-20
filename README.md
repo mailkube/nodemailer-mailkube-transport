@@ -119,6 +119,9 @@ Node.js 22.12 or later, and Nodemailer 10.5.0 or later (`^10.5.0`, a peer depend
 
 ## Documentation
 
+The [Mailkube docs](https://docs.mailkube.com/sdks/nodemailer) cover setup from the Mailkube side.
+The pages below live in this repository.
+
 - [How it works](docs/how-it-works.md): the path of one message, and the module map.
 - [Configuration](docs/configuration.md): options, environment variables, `verify()`, logging.
 - [Message mapping](docs/message-mapping.md): every Nodemailer field, and what becomes of it.
